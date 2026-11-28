@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import { dbConfigured } from "@/lib/db"
-import { getState, setState, patchState } from "@/lib/dbState"
+import { getState, setState, patchState, lockedMonths } from "@/lib/dbState"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -22,8 +22,19 @@ export async function GET() {
 export async function PUT(req) {
   if (!dbConfigured()) return noDb()
   try {
-    await setState("adjustments", await req.json())
-    return NextResponse.json({ ok: true })
+    const next = (await req.json()) || {}
+    // a finalised month keeps exactly what is stored — a whole-object save
+    // from any tab can't change it
+    const locked = await lockedMonths()
+    if (locked.size) {
+      const current = await getState("adjustments", {})
+      for (const m of locked) {
+        if (current[m] !== undefined) next[m] = current[m]
+        else delete next[m]
+      }
+    }
+    await setState("adjustments", next)
+    return NextResponse.json({ ok: true, locked: [...locked] })
   } catch (e) {
     return fail(e)
   }
@@ -44,15 +55,26 @@ export async function PATCH(req) {
       return NextResponse.json({ ok: false, error: "expected a list of changes" }, { status: 400 })
     const set = {}
     const unset = []
+    const locked = await lockedMonths()
+    const refused = new Set()
     for (const o of ops) {
       if (!/^\d{4}-\d{2}$/.test(o?.month || "") || !FIELDS.has(o?.field) || !/^[\w-]{1,40}$/.test(String(o?.key ?? "")))
         return NextResponse.json({ ok: false, error: "bad change" }, { status: 400 })
+      // finalised months are read-only (OT approvals, leave, bonus, penalty, advance …)
+      if (locked.has(o.month)) {
+        refused.add(o.month)
+        continue
+      }
       const path = `${o.month}.${o.field}.${o.key}`
       if (o.value === null || o.value === undefined) unset.push(path)
       else set[path] = o.value
     }
-    await patchState("adjustments", set, unset)
-    return NextResponse.json({ ok: true, applied: ops.length })
+    if (Object.keys(set).length || unset.length) await patchState("adjustments", set, unset)
+    return NextResponse.json({
+      ok: true,
+      applied: ops.length - [...ops].filter((o) => refused.has(o.month)).length,
+      locked: [...refused],
+    })
   } catch (e) {
     return fail(e)
   }

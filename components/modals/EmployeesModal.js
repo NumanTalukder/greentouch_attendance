@@ -26,7 +26,7 @@ export default function EmployeesModal({
         const e = employees[id]
         return (
           !q ||
-          `${e.name} ${id} ${e.department} ${e.designation}`
+          `${e.name} ${id} ${e.employee_code || ""} ${e.department} ${e.designation}`
             .toLowerCase()
             .includes(q)
         )
@@ -36,6 +36,26 @@ export default function EmployeesModal({
 
   const patch = (id, key, value) =>
     setEmployees((prev) => ({ ...prev, [id]: { ...prev[id], [key]: value } }))
+
+  // employee_code: required and unique (case-insensitive) — needed to finalise a month
+  const codeOwners = useMemo(() => {
+    const m = {}
+    for (const [id, e] of Object.entries(employees)) {
+      const k = String(e.employee_code || "").trim().toUpperCase()
+      if (k) (m[k] ||= []).push(id)
+    }
+    return m
+  }, [employees])
+  const codeIssue = (id, e) => {
+    const k = String(e.employee_code || "").trim().toUpperCase()
+    if (!k) return e.active === false ? "" : "Required to finalise a month"
+    const others = (codeOwners[k] || []).filter((x) => x !== id)
+    return others.length ? `Also used by ${others.map((x) => employees[x]?.name || `#${x}`).join(", ")}` : ""
+  }
+  const missingCodes = Object.entries(employees).filter(
+    ([, e]) => e.active !== false && !String(e.employee_code || "").trim(),
+  ).length
+  const dupCodes = Object.values(codeOwners).filter((v) => v.length > 1).length
 
   const remove = (id) =>
     setEmployees((prev) => {
@@ -73,6 +93,17 @@ export default function EmployeesModal({
         </div>
       }
     >
+      {(missingCodes > 0 || dupCodes > 0) && (
+        <div className="mb-4 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-900/50 dark:bg-amber-900/20 dark:text-amber-300">
+          <Icon.alert className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>
+            {missingCodes > 0 && <><b>{missingCodes}</b> active employee{missingCodes > 1 ? "s have" : " has"} no employee code. </>}
+            {dupCodes > 0 && <><b>{dupCodes}</b> code{dupCodes > 1 ? "s are" : " is"} used twice. </>}
+            Every employee in a month&apos;s payroll needs a unique code (e.g. GT-001) before the month can be finalised for Accounts.
+          </span>
+        </div>
+      )}
+
       {/* Unregistered IDs from the pasted data */}
       {unknownIds.length > 0 && (
         <div className="mb-4 rounded-lg border border-violet-200 bg-violet-50 p-3 dark:border-violet-900/50 dark:bg-violet-900/20">
@@ -173,6 +204,23 @@ export default function EmployeesModal({
                 </button>
               </div>
               <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                <Field label="Employee code *">
+                  {(() => {
+                    const issue = codeIssue(id, e)
+                    return (
+                      <>
+                        <input
+                          value={e.employee_code || ""}
+                          onChange={(ev) => patch(id, "employee_code", ev.target.value.replace(/[\t\r\n]/g, "").toUpperCase())}
+                          placeholder="GT-001"
+                          aria-invalid={!!issue}
+                          className={`${inputCls} w-full font-mono ${issue ? "border-rose-400 focus:border-rose-500 dark:border-rose-700" : ""}`}
+                        />
+                        {issue && <span className="mt-0.5 block text-[11px] text-rose-600 dark:text-rose-400">{issue}</span>}
+                      </>
+                    )
+                  })()}
+                </Field>
                 <Field label="Designation">
                   <input
                     value={e.designation || ""}

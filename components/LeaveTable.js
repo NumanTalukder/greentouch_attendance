@@ -6,7 +6,7 @@ import { officeFirst } from "@/lib/constants"
 import { Toolbar, TableWrap } from "./DailyTable"
 import { exportCSV } from "@/lib/export"
 
-export default function LeaveTable({ leave, period, monthKey, onEarned, onSick, onMonthly }) {
+export default function LeaveTable({ leave, period, monthKey, onEarned, onSick, onMonthly, locked = false }) {
   const [search, setSearch] = useState("")
   const [sort, setSort] = useState({ field: "id", dir: "asc" })
 
@@ -61,7 +61,8 @@ export default function LeaveTable({ leave, period, monthKey, onEarned, onSick, 
       value={value || ""}
       placeholder="0"
       onChange={onChange}
-      className={`w-16 rounded-md border px-2 py-1 text-right text-sm tabular-nums outline-none focus:border-emerald-400 dark:bg-slate-950 ${
+      disabled={locked}
+      className={`w-16 rounded-md border disabled:cursor-not-allowed disabled:opacity-60 px-2 py-1 text-right text-sm tabular-nums outline-none focus:border-emerald-400 dark:bg-slate-950 ${
         over
           ? "border-rose-400 text-rose-600 dark:text-rose-300"
           : value > 0
@@ -94,6 +95,13 @@ export default function LeaveTable({ leave, period, monthKey, onEarned, onSick, 
           Approved (paid) leave isn&apos;t deducted — only unpaid absence is
         </span>
       </div>
+
+      {locked && (
+        <p className="mb-3 flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300">
+          <Icon.lock className="h-4 w-4 shrink-0" />
+          {monthKey} is finalised, so leave can&apos;t be changed. Un-finalise it on the Payroll tab to edit.
+        </p>
+      )}
 
       {!allRows.length ? (
         <Empty

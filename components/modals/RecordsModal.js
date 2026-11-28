@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback } from "react"
 import Modal from "./Modal"
 import { Badge, Icon } from "../ui"
 import { formatMoney, formatDateLong } from "@/lib/format"
+import { recordSummary } from "@/lib/records"
 
 // Saved monthly payroll snapshots ("previous month records") stored in MongoDB.
 export default function RecordsModal({ monthKey, period, payroll, currency, onClose }) {
@@ -48,39 +49,10 @@ export default function RecordsModal({ monthKey, period, payroll, currency, onCl
     setSaving(true)
     setSavedNote("")
     try {
-      // Trim each row to the essentials worth archiving.
-      const rows = payroll.rows.map((r) => ({
-        id: r.id,
-        name: r.name,
-        department: r.department,
-        salary: r.salary,
-        presentDays: r.presentDays,
-        absentDays: r.absentDays,
-        lateDays: r.lateDays,
-        halfDays: r.halfDays,
-        otPay: Math.round(r.otPay),
-        totalDeductions: Math.round(r.totalDeductions),
-        bonus: Math.round(r.bonus),
-        penalty: Math.round(r.penalty),
-        netPayable: Math.round(r.netPayable),
-      }))
       const r = await fetch("/api/records", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          month: monthKey,
-          period,
-          employees: rows.length,
-          totals: {
-            salary: Math.round(payroll.totals.salary),
-            otPay: Math.round(payroll.totals.otPay),
-            totalDeductions: Math.round(payroll.totals.totalDeductions),
-            bonus: Math.round(payroll.totals.bonus),
-            penalty: Math.round(payroll.totals.penalty),
-            netPayable: Math.round(payroll.totals.netPayable),
-          },
-          rows,
-        }),
+        body: JSON.stringify({ month: monthKey, period, ...recordSummary(payroll) }),
       })
       const j = await r.json()
       if (j?.ok) {

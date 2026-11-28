@@ -1,0 +1,7 @@
+#greentouch-payroll v1
+month	2026-11
+employee_code	employee_name	working_days	present_days	paid_leave_days	unpaid_absent_days	late_days	ot_hours_approved	gross_salary	ot_pay	bonus	attendance_deduction	penalty	advance_recovered	net_pay
+GT-001	Rahim Uddin	25	23	1	1	5	6	32000.00	800.00	0.00	2133.33	0.00	2000.00	28666.67
+GT-002	Karima Begum	25	26	0	0	0	2.5	25000.00	1093.75	1500.00	833.33	300.00	0.00	26460.42
+GT-101	Sohel Rana	30	29	1	0	0	0	18500.00	0.00	1233.33	0.00	0.00	0.00	19733.33
+#total	net_pay	74860.42

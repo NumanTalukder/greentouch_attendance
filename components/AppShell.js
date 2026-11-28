@@ -282,10 +282,48 @@ export default function AppShell() {
   const setLeaveMonthly = (id, days) =>
     updateMonth(monthKey, "leaveMonthly", (m) => ({ ...m, [id]: days }))
 
-  const payroll = useMemo(
+  const livePayroll = useMemo(
     () => buildPayroll(summary, settings, period, adjForPeriod),
     [summary, settings, period, adjForPeriod],
   )
+
+  // Finalised month: the payroll is frozen in Records. The Payroll tab shows
+  // (and the accounts export reads) that snapshot, and all inputs are read-only.
+  const [finalRec, setFinalRec] = useState(null) // { locked, finalised_at, finalised_by, payroll? } | null
+  const loadFinal = useCallback(async () => {
+    if (!month) return setFinalRec(null)
+    try {
+      const r = await fetch(`/api/records?month=${encodeURIComponent(month)}`)
+      const j = await r.json()
+      setFinalRec(j?.ok && j.data?.locked ? j.data : null)
+    } catch {}
+  }, [month])
+  useEffect(() => {
+    setFinalRec(null)
+    loadFinal()
+  }, [loadFinal])
+  const finalised = !!finalRec?.locked
+  const payroll = finalised && finalRec.payroll?.rows ? finalRec.payroll : livePayroll
+  const finaliseMonth = async () => {
+    const r = await fetch("/api/records", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ month, action: "finalise", period, payroll: livePayroll }),
+    })
+    const j = await r.json().catch(() => ({}))
+    await loadFinal()
+    return j
+  }
+  const unfinaliseMonth = async () => {
+    const r = await fetch("/api/records", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ month, action: "unfinalise" }),
+    })
+    const j = await r.json().catch(() => ({}))
+    await loadFinal()
+    return j
+  }
   const leave = useMemo(
     () => buildLeave(summary, adjustments, monthKey, settings),
     [summary, adjustments, monthKey, settings],
@@ -456,6 +494,7 @@ export default function AppShell() {
               onEarned={setLeaveEarned}
               onSick={setLeaveSick}
               onMonthly={setLeaveMonthly}
+              locked={finalised}
             />
           )}
           {tab === "salary" && month && (
@@ -485,6 +524,11 @@ export default function AppShell() {
               onPenalty={setPenalty}
               onBonus={setBonus}
               onAdvance={setAdvance}
+              month={month}
+              finalRec={finalRec}
+              livePayroll={livePayroll}
+              onFinalise={finaliseMonth}
+              onUnfinalise={unfinaliseMonth}
             />
           )}
 
@@ -519,7 +563,10 @@ export default function AppShell() {
           period={period}
           payroll={payroll}
           currency={settings.currency}
-          onClose={() => setModal(null)}
+          onClose={() => {
+            setModal(null)
+            loadFinal() // a lock/unlock done in Records applies here too
+          }}
         />
       )}
       {modal === "projects" && (
